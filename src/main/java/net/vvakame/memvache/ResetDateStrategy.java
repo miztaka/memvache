@@ -1,11 +1,11 @@
 package net.vvakame.memvache;
 
-import com.google.apphosting.api.DatastorePb.DeleteRequest;
-import com.google.apphosting.api.DatastorePb.PutRequest;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
-import com.google.storage.onestore.v3.OnestoreEntity.Path;
-import com.google.storage.onestore.v3.OnestoreEntity.Path.Element;
-import com.google.storage.onestore.v3.OnestoreEntity.Reference;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Path;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Path.Element;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Reference;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.DeleteRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutRequest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -50,7 +50,7 @@ public class ResetDateStrategy extends RpcVisitor {
   @Override
   public Pair<byte[], byte[]> pre_datastore_v3_Put(PutRequest requestPb) {
 
-    removeCacheByEntity(requestPb.mutableEntitys());
+    removeCacheByEntity(requestPb.getEntityList());
     return null;
   }
 
@@ -63,7 +63,7 @@ public class ResetDateStrategy extends RpcVisitor {
   @Override
   public Pair<byte[], byte[]> pre_datastore_v3_Delete(DeleteRequest requestPb) {
 
-    removeCache(requestPb.keys());
+    removeCache(requestPb.getKeyList());
     return null;
   }
 
@@ -109,7 +109,7 @@ public class ResetDateStrategy extends RpcVisitor {
   private String getKindFromKey(Reference key) {
     Path p = key.getPath();
     logger.finest("key: " + p);
-    int size = p.elementSize();
+    int size = p.getElementCount();
     Element target = p.getElement(size - 1);
     String kind = target.getType();
     logger.finest("kind: " + target.getType());

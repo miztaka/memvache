@@ -11,8 +11,8 @@ import com.google.appengine.api.datastore.EntityTranslatorPublic;
 import com.google.appengine.api.datastore.Key;
 import com.google.appengine.api.datastore.Transaction;
 import com.google.appengine.api.memcache.MemcacheService;
-import com.google.apphosting.api.DatastorePb;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb;
 import java.util.Map;
 import org.junit.Test;
 import org.slim3.datastore.Datastore;
@@ -39,6 +39,10 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
     DatastoreService datastore = DatastoreServiceFactory.getDatastoreService();
     Entity entity = new Entity("hoge");
     Key key = datastore.put(entity);
+
+    Object cached = MemvacheDelegate.getMemcache().get(key);
+    assertThat(cached, instanceOf(byte[].class));
+    assertThat(PbKeyUtil.toKey(CachedEntity.decode((byte[]) cached).getEntity().getKey()), is(key));
     datastore.get(key);
   }
 
@@ -56,7 +60,9 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
 
     tx.commit();
 
-    assertThat("1つput", MemvacheDelegate.getMemcache().get(key), notNullValue());
+    Object cached = MemvacheDelegate.getMemcache().get(key);
+    assertThat("1つput", cached, instanceOf(byte[].class));
+    assertThat(PbKeyUtil.toKey(CachedEntity.decode((byte[]) cached).getEntity().getKey()), is(key));
   }
 
   /**
@@ -110,10 +116,12 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       key = entity.getKey();
       EntityProto proto = EntityTranslatorPublic.convertToPb(entity);
-      DatastorePb.GetResponse.Entity en = new DatastorePb.GetResponse.Entity();
-      en.setEntity(proto);
-      en.setKey(proto.getKey());
-      memcache.put(key, en);
+      DatastoreV3Pb.GetResponse.Entity en =
+          DatastoreV3Pb.GetResponse.Entity.newBuilder()
+              .setEntity(proto)
+              .setKey(proto.getKey())
+              .build();
+      memcache.put(key, CachedEntity.encode(en));
     }
 
     Map<String, Integer> countMap = countDelegate.countMap;
@@ -139,10 +147,9 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       key1 = entity.getKey();
       EntityProto entityProto = EntityTranslatorPublic.convertToPb(entity);
-      com.google.apphosting.api.DatastorePb.GetResponse.Entity en =
-          new DatastorePb.GetResponse.Entity();
-      en.setEntity(entityProto);
-      memcache.put(key1, en);
+      com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse.Entity en =
+          DatastoreV3Pb.GetResponse.Entity.newBuilder().setEntity(entityProto).build();
+      memcache.put(key1, CachedEntity.encode(en));
     }
 
     Key key2;

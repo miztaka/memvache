@@ -6,6 +6,9 @@ import static org.junit.Assert.*;
 import com.google.appengine.api.NamespaceManager;
 import com.google.appengine.api.datastore.Entity;
 import com.google.appengine.api.datastore.Key;
+import com.google.appengine.api.memcache.MemcacheService;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.QueryResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,26 @@ public class AggressiveQueryCacheStrategyTest extends ControllerTestCase {
     Datastore.query("hoge").asEntityList().size();
 
     assertThat("増えてない", countMap.get("datastore_v3@RunQuery"), is(1));
+  }
+
+  @Test
+  public void queryCacheUsesBytesAndRejectsMalformedValues() throws Exception {
+    AggressiveQueryCacheStrategy strategy = new AggressiveQueryCacheStrategy();
+    Query query = Query.newBuilder().setApp("test").setKind("hoge").setCount(1000).build();
+    QueryResult result = QueryResult.newBuilder().setMoreResults(false).build();
+    MemcacheService memcache = MemvacheDelegate.getMemcache();
+    String cacheKey = MemcacheKeyUtil.createQueryKey(memcache, query);
+
+    strategy.post_datastore_v3_RunQuery(query, result);
+
+    assertThat(memcache.get(cacheKey), instanceOf(byte[].class));
+    Pair<byte[], byte[]> hit = strategy.pre_datastore_v3_RunQuery(query);
+    assertThat(QueryResult.parseFrom(hit.response), is(result));
+
+    memcache.put(cacheKey, new byte[] {(byte) 0x80});
+    Pair<byte[], byte[]> miss = strategy.pre_datastore_v3_RunQuery(query);
+    assertThat(miss.response, nullValue());
+    assertThat(Query.parseFrom(miss.request), is(query));
   }
 
   /**

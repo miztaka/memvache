@@ -2,7 +2,7 @@ package net.vvakame.memvache;
 
 import com.google.appengine.api.datastore.Key;
 import com.google.appengine.api.datastore.KeyTranslatorPublic;
-import com.google.storage.onestore.v3.OnestoreEntity.Reference;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Reference;
 import java.util.ArrayList;
 import java.util.List;
 

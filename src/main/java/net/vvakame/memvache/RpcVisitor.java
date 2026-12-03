@@ -13,20 +13,23 @@ import com.google.appengine.api.memcache.MemcacheServicePb.MemcacheIncrementResp
 import com.google.appengine.api.memcache.MemcacheServicePb.MemcacheSetRequest;
 import com.google.appengine.api.memcache.MemcacheServicePb.MemcacheSetResponse;
 import com.google.appengine.api.memcache.MemcacheServicePb.MemcacheStatsRequest;
-import com.google.apphosting.api.DatastorePb.AllocateIdsRequest;
-import com.google.apphosting.api.DatastorePb.AllocateIdsResponse;
-import com.google.apphosting.api.DatastorePb.BeginTransactionRequest;
-import com.google.apphosting.api.DatastorePb.CommitResponse;
-import com.google.apphosting.api.DatastorePb.DeleteRequest;
-import com.google.apphosting.api.DatastorePb.DeleteResponse;
-import com.google.apphosting.api.DatastorePb.GetRequest;
-import com.google.apphosting.api.DatastorePb.GetResponse;
-import com.google.apphosting.api.DatastorePb.NextRequest;
-import com.google.apphosting.api.DatastorePb.PutRequest;
-import com.google.apphosting.api.DatastorePb.PutResponse;
-import com.google.apphosting.api.DatastorePb.Query;
-import com.google.apphosting.api.DatastorePb.QueryResult;
-import com.google.apphosting.api.DatastorePb.Transaction;
+import com.google.appengine.repackaged.com.google.protobuf.InvalidProtocolBufferException;
+import com.google.appengine.repackaged.com.google.protobuf.MessageLite;
+import com.google.appengine.repackaged.com.google.protobuf.Parser;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.AllocateIdsRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.AllocateIdsResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.BeginTransactionRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.CommitResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.DeleteRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.DeleteResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.NextRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.QueryResult;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Transaction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -40,6 +43,14 @@ public abstract class RpcVisitor implements Strategy {
   static final Logger logger = Logger.getLogger(RpcVisitor.class.getName());
 
   static boolean debug = false;
+
+  private static <T extends MessageLite> T parse(Parser<T> parser, byte[] bytes) {
+    try {
+      return parser.parseFrom(bytes);
+    } catch (InvalidProtocolBufferException e) {
+      throw new IllegalStateException("Invalid RPC protocol buffer", e);
+    }
+  }
 
   /**
    * あるRPCを行う"前"に呼び出すメソッド。<br>
@@ -55,40 +66,31 @@ public abstract class RpcVisitor implements Strategy {
       final String service, final String method, final byte[] request) {
 
     if ("datastore_v3".equals(service) && "BeginTransaction".equals(method)) {
-      BeginTransactionRequest requestPb = new BeginTransactionRequest();
-      requestPb.mergeFrom(request);
+      BeginTransactionRequest requestPb = parse(BeginTransactionRequest.parser(), request);
       return pre_datastore_v3_BeginTransaction(requestPb);
     } else if ("datastore_v3".equals(service) && "AllocateIds".equals(method)) {
-      AllocateIdsRequest requestPb = new AllocateIdsRequest();
-      requestPb.mergeFrom(request);
+      AllocateIdsRequest requestPb = parse(AllocateIdsRequest.parser(), request);
       return pre_datastore_v3_AllocateIds(requestPb);
     } else if ("datastore_v3".equals(service) && "Put".equals(method)) {
-      PutRequest requestPb = new PutRequest();
-      requestPb.mergeFrom(request);
+      PutRequest requestPb = parse(PutRequest.parser(), request);
       return pre_datastore_v3_Put(requestPb);
     } else if ("datastore_v3".equals(service) && "Get".equals(method)) {
-      GetRequest requestPb = new GetRequest();
-      requestPb.mergeFrom(request);
+      GetRequest requestPb = parse(GetRequest.parser(), request);
       return pre_datastore_v3_Get(requestPb);
     } else if ("datastore_v3".equals(service) && "Delete".equals(method)) {
-      DeleteRequest requestPb = new DeleteRequest();
-      requestPb.mergeFrom(request);
+      DeleteRequest requestPb = parse(DeleteRequest.parser(), request);
       return pre_datastore_v3_Delete(requestPb);
     } else if ("datastore_v3".equals(service) && "RunQuery".equals(method)) {
-      Query requestPb = new Query();
-      requestPb.mergeFrom(request);
+      Query requestPb = parse(Query.parser(), request);
       return pre_datastore_v3_RunQuery(requestPb);
     } else if ("datastore_v3".equals(service) && "Next".equals(method)) {
-      NextRequest requestPb = new NextRequest();
-      requestPb.mergeFrom(request);
+      NextRequest requestPb = parse(NextRequest.parser(), request);
       return pre_datastore_v3_Next(requestPb);
     } else if ("datastore_v3".equals(service) && "Commit".equals(method)) {
-      Transaction requestPb = new Transaction();
-      requestPb.mergeFrom(request);
+      Transaction requestPb = parse(Transaction.parser(), request);
       return pre_datastore_v3_Commit(requestPb);
     } else if ("datastore_v3".equals(service) && "Rollback".equals(method)) {
-      Transaction requestPb = new Transaction();
-      requestPb.mergeFrom(request);
+      Transaction requestPb = parse(Transaction.parser(), request);
       return pre_datastore_v3_Rollback(requestPb);
     } else if ("memcache".equals(service) && "Set".equals(method)) {
       try {
@@ -168,58 +170,40 @@ public abstract class RpcVisitor implements Strategy {
       final String service, final String method, final byte[] request, final byte[] response) {
 
     if ("datastore_v3".equals(service) && "BeginTransaction".equals(method)) {
-      BeginTransactionRequest requestPb = new BeginTransactionRequest();
-      requestPb.mergeFrom(request);
-      Transaction responsePb = new Transaction();
-      responsePb.mergeFrom(response);
+      BeginTransactionRequest requestPb = parse(BeginTransactionRequest.parser(), request);
+      Transaction responsePb = parse(Transaction.parser(), response);
       return post_datastore_v3_BeginTransaction(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "AllocateIds".equals(method)) {
-      AllocateIdsRequest requestPb = new AllocateIdsRequest();
-      requestPb.mergeFrom(request);
-      AllocateIdsResponse responsePb = new AllocateIdsResponse();
-      responsePb.mergeFrom(response);
+      AllocateIdsRequest requestPb = parse(AllocateIdsRequest.parser(), request);
+      AllocateIdsResponse responsePb = parse(AllocateIdsResponse.parser(), response);
       return post_datastore_v3_AllocateIds(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "Put".equals(method)) {
-      PutRequest requestPb = new PutRequest();
-      requestPb.mergeFrom(request);
-      PutResponse responsePb = new PutResponse();
-      responsePb.mergeFrom(response);
+      PutRequest requestPb = parse(PutRequest.parser(), request);
+      PutResponse responsePb = parse(PutResponse.parser(), response);
       return post_datastore_v3_Put(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "Get".equals(method)) {
-      GetRequest requestPb = new GetRequest();
-      requestPb.mergeFrom(request);
-      GetResponse responsePb = new GetResponse();
-      responsePb.mergeFrom(response);
+      GetRequest requestPb = parse(GetRequest.parser(), request);
+      GetResponse responsePb = parse(GetResponse.parser(), response);
       return post_datastore_v3_Get(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "Delete".equals(method)) {
-      DeleteRequest requestPb = new DeleteRequest();
-      requestPb.mergeFrom(request);
-      DeleteResponse responsePb = new DeleteResponse();
-      responsePb.mergeFrom(response);
+      DeleteRequest requestPb = parse(DeleteRequest.parser(), request);
+      DeleteResponse responsePb = parse(DeleteResponse.parser(), response);
       return post_datastore_v3_Delete(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "RunQuery".equals(method)) {
-      Query requestPb = new Query();
-      requestPb.mergeFrom(request);
-      QueryResult responsePb = new QueryResult();
-      responsePb.mergeFrom(response);
+      Query requestPb = parse(Query.parser(), request);
+      QueryResult responsePb = parse(QueryResult.parser(), response);
       return post_datastore_v3_RunQuery(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "Next".equals(method)) {
-      NextRequest requestPb = new NextRequest();
-      requestPb.mergeFrom(request);
-      QueryResult responsePb = new QueryResult();
-      responsePb.mergeFrom(response);
+      NextRequest requestPb = parse(NextRequest.parser(), request);
+      QueryResult responsePb = parse(QueryResult.parser(), response);
       return post_datastore_v3_Next(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "Commit".equals(method)) {
-      Transaction requestPb = new Transaction();
-      requestPb.mergeFrom(request);
-      CommitResponse responsePb = new CommitResponse();
-      responsePb.mergeFrom(response);
+      Transaction requestPb = parse(Transaction.parser(), request);
+      CommitResponse responsePb = parse(CommitResponse.parser(), response);
       return post_datastore_v3_Commit(requestPb, responsePb);
     } else if ("datastore_v3".equals(service) && "Rollback".equals(method)) {
-      Transaction requestPb = new Transaction();
-      requestPb.mergeFrom(request);
-      CommitResponse responsePb = new CommitResponse();
-      responsePb.mergeFrom(response);
+      Transaction requestPb = parse(Transaction.parser(), request);
+      CommitResponse responsePb = parse(CommitResponse.parser(), response);
       return post_datastore_v3_Rollback(requestPb, responsePb);
     } else if ("memcache".equals(service) && "Set".equals(method)) {
       try {

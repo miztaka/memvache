@@ -2,16 +2,16 @@ package net.vvakame.memvache;
 
 import com.google.appengine.api.datastore.Key;
 import com.google.appengine.api.memcache.MemcacheService;
-import com.google.apphosting.api.DatastorePb.CommitResponse;
-import com.google.apphosting.api.DatastorePb.DeleteRequest;
-import com.google.apphosting.api.DatastorePb.GetRequest;
-import com.google.apphosting.api.DatastorePb.GetResponse;
-import com.google.apphosting.api.DatastorePb.GetResponse.Entity;
-import com.google.apphosting.api.DatastorePb.PutRequest;
-import com.google.apphosting.api.DatastorePb.PutResponse;
-import com.google.apphosting.api.DatastorePb.Transaction;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
-import com.google.storage.onestore.v3.OnestoreEntity.Reference;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Reference;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.CommitResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.DeleteRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse.Entity;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutResponse;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Transaction;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +63,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
       return null;
     }
 
-    List<Key> requestKeys = PbKeyUtil.toKeys(requestPb.keys());
+    List<Key> requestKeys = PbKeyUtil.toKeys(requestPb.getKeyList());
     Map<Key, Entity> data = new HashMap<Key, Entity>();
 
     // Memcacheにあるものはキャッシュで済ませる
@@ -74,20 +74,12 @@ public class GetPutCacheStrategy extends RpcVisitor {
         logger.severe("memcache#getAll returns null. continue.");
         all = new HashMap<Key, Object>();
       }
-      for (Key key : all.keySet()) {
-        Entity entity = (Entity) all.get(key);
-        if (entity != null) {
-          data.put(key, entity);
-        }
-      }
+      data.putAll(MemcacheKeyUtil.conv(all));
     }
 
     // もし全部取れた場合は Get動作を行わず結果を構成して返す。
     if (requestKeys.size() == data.size()) {
-      GetResponse responsePb = new GetResponse();
-      // toByteArray() を呼んだ時にNPEが発生するのを抑制するために内部的に new ArrayList() させる
-      responsePb.mutableEntitys();
-      responsePb.mutableDeferreds();
+      GetResponse.Builder responsePb = GetResponse.newBuilder();
       for (Key key : requestKeys) {
         Entity entity = data.get(key);
         if (entity == null) {
@@ -97,20 +89,21 @@ public class GetPutCacheStrategy extends RpcVisitor {
         responsePb.addEntity(entity);
       }
       logger.fine("all data was retrieved from memcache. finish.");
-      return Pair.response(responsePb.toByteArray());
+      return Pair.response(responsePb.build().toByteArray());
     }
 
     // MemcacheにないものだけPbを再構成して投げる
+    GetRequest.Builder requestBuilder = requestPb.toBuilder();
     for (int i = requestKeys.size() - 1; 0 <= i; i--) {
       if (data.containsKey(requestKeys.get(i))) {
-        requestPb.removeKey(i);
+        requestBuilder.removeKey(i);
       }
     }
     logger.fine("key size: " + requestKeys.size() + " cache hit size: " + data.size());
     logger.fine("continue to get from datastore. ");
 
     // レスポンスのためにリクエストと紐付けてMapに持っておく
-    byte[] requestByte = requestPb.toByteArray();
+    byte[] requestByte = requestBuilder.build().toByteArray();
     String digest = DigestUtils.md5Hex(requestByte);
     requestKeysMap.put(digest, requestKeys);
     dataMap.put(digest, data);
@@ -153,8 +146,8 @@ public class GetPutCacheStrategy extends RpcVisitor {
 
     // Memcacheに蓄える
     Map<Key, Entity> newMap = new HashMap<Key, Entity>();
-    // List<Reference> keys = requestPb.keys();
-    List<Entity> entitys = responsePb.entitys();
+    // List<Reference> keys = requestPb.getKeyList();
+    List<Entity> entitys = responsePb.getEntityList();
 
     for (int i = 0; i < entitys.size(); i++) {
       // Key key = PbKeyUtil.toKey(keys.get(i));
@@ -174,7 +167,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
       }
     }
     MemcacheService memcache = MemvacheDelegate.getMemcache();
-    memcache.putAll(newMap);
+    memcache.putAll(MemcacheKeyUtil.encode(newMap));
     logger.fine("get from datastore size: " + newMap.size());
 
     // ここで取れてきているのはキャッシュにないヤツだけなので再構成して返す必要がある
@@ -199,12 +192,15 @@ public class GetPutCacheStrategy extends RpcVisitor {
     }
     */
     data.putAll(newMap);
-    responsePb.clearEntity();
+    GetResponse.Builder responseBuilder = responsePb.toBuilder().clearEntity();
     for (Key key : requestKeys) {
-      responsePb.addEntity(data.get(key));
+      Entity entity = data.get(key);
+      if (entity != null) {
+        responseBuilder.addEntity(entity);
+      }
     }
 
-    return responsePb.toByteArray();
+    return responseBuilder.build().toByteArray();
   }
 
   /**
@@ -226,23 +222,21 @@ public class GetPutCacheStrategy extends RpcVisitor {
     } else {
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       Map<Key, Entity> newMap = extractCache(requestPb, responsePb);
-      memcache.putAll(newMap);
+      memcache.putAll(MemcacheKeyUtil.encode(newMap));
     }
     return null;
   }
 
   private Map<Key, Entity> extractCache(PutRequest requestPb, PutResponse responsePb) {
     Map<Key, Entity> newMap = new HashMap<Key, Entity>();
-    int size = requestPb.entitySize();
-    List<EntityProto> entitys = requestPb.entitys();
+    int size = requestPb.getEntityCount();
+    List<EntityProto> entitys = requestPb.getEntityList();
     for (int i = 0; i < size; i++) {
       EntityProto proto = entitys.get(i);
       Reference reference = responsePb.getKey(i);
       Key key = PbKeyUtil.toKey(reference);
-      proto.setKey(reference);
-      Entity entity = new Entity();
-      entity.setEntity(proto);
-      entity.setKey(reference);
+      EntityProto cachedProto = proto.toBuilder().setKey(reference).build();
+      Entity entity = Entity.newBuilder().setEntity(cachedProto).setKey(reference).build();
       newMap.put(key, entity);
     }
     return newMap;
@@ -253,7 +247,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
    */
   @Override
   public Pair<byte[], byte[]> pre_datastore_v3_Delete(DeleteRequest requestPb) {
-    List<Key> keys = PbKeyUtil.toKeys(requestPb.keys());
+    List<Key> keys = PbKeyUtil.toKeys(requestPb.getKeyList());
     MemcacheService memcache = MemvacheDelegate.getMemcache();
     memcache.deleteAll(keys);
 
@@ -267,8 +261,8 @@ public class GetPutCacheStrategy extends RpcVisitor {
   public byte[] post_datastore_v3_Commit(Transaction requestPb, CommitResponse responsePb) {
     final long handle = requestPb.getHandle();
     if (putUnderTx.containsKey(handle)) {
-      Map<Key, Entity> map = putUnderTx.get(handle);
-      MemvacheDelegate.getMemcache().putAll(map);
+      Map<Key, Entity> map = putUnderTx.remove(handle);
+      MemvacheDelegate.getMemcache().putAll(MemcacheKeyUtil.encode(map));
       return null;
     } else {
       return null;

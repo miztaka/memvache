@@ -8,7 +8,7 @@ import com.google.appengine.api.datastore.DatastoreServiceFactory;
 import com.google.appengine.api.datastore.Entity;
 import com.google.appengine.api.datastore.Key;
 import com.google.appengine.api.datastore.Transaction;
-import com.google.apphosting.api.DatastorePb;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb;
 import org.junit.Test;
 import org.slim3.datastore.Datastore;
 import org.slim3.tester.ControllerTestCase;
@@ -35,9 +35,10 @@ public class PutCacheStrategyTest extends ControllerTestCase {
     Key key = Datastore.put(entity);
 
     Object cached = MemvacheDelegate.getMemcache().get(key);
-    assertThat(cached, instanceOf(DatastorePb.GetResponse.Entity.class));
+    assertThat(cached, instanceOf(byte[].class));
 
-    DatastorePb.GetResponse.Entity cachedEntity = (DatastorePb.GetResponse.Entity) cached;
+    DatastoreV3Pb.GetResponse.Entity cachedEntity = CachedEntity.decode(cached);
+    assertThat(cachedEntity, notNullValue());
     assertThat(PbKeyUtil.toKey(cachedEntity.getEntity().getKey()), is(key));
   }
 
@@ -58,8 +59,9 @@ public class PutCacheStrategyTest extends ControllerTestCase {
     datastore.get(key);
 
     Object cached = MemvacheDelegate.getMemcache().get(key);
-    assertThat(cached, instanceOf(DatastorePb.GetResponse.Entity.class));
-    DatastorePb.GetResponse.Entity cachedEntity = (DatastorePb.GetResponse.Entity) cached;
+    assertThat(cached, instanceOf(byte[].class));
+    DatastoreV3Pb.GetResponse.Entity cachedEntity = CachedEntity.decode(cached);
+    assertThat(cachedEntity, notNullValue());
     assertThat(PbKeyUtil.toKey(cachedEntity.getEntity().getKey()), is(key));
   }
 

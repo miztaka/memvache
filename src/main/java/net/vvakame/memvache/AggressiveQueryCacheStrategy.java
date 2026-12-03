@@ -2,14 +2,15 @@ package net.vvakame.memvache;
 
 import com.google.appengine.api.memcache.Expiration;
 import com.google.appengine.api.memcache.MemcacheService;
-import com.google.apphosting.api.DatastorePb.NextRequest;
-import com.google.apphosting.api.DatastorePb.PutRequest;
-import com.google.apphosting.api.DatastorePb.Query;
-import com.google.apphosting.api.DatastorePb.QueryResult;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
-import com.google.storage.onestore.v3.OnestoreEntity.Path;
-import com.google.storage.onestore.v3.OnestoreEntity.Path.Element;
-import com.google.storage.onestore.v3.OnestoreEntity.Reference;
+import com.google.appengine.repackaged.com.google.protobuf.InvalidProtocolBufferException;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Path;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Path.Element;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Reference;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.NextRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.QueryResult;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
@@ -48,19 +49,21 @@ public class AggressiveQueryCacheStrategy extends RpcVisitor {
     }
 
     // datastore_v3#Next を回避するためにprefetchSizeが設定されていない場合大きめに設定する。
-    if (requestPb.getCount() == 0) {
-      requestPb.setCount(1000);
-    }
+    Query query =
+        requestPb.getCount() == 0 ? requestPb.toBuilder().setCount(1000).build() : requestPb;
 
     final MemcacheService memcache = MemvacheDelegate.getMemcache();
-    String memcacheKey = MemcacheKeyUtil.createQueryKey(memcache, requestPb);
+    String memcacheKey = MemcacheKeyUtil.createQueryKey(memcache, query);
 
-    QueryResult response = (QueryResult) memcache.get(memcacheKey);
-    if (response != null) {
-      return Pair.response(response.toByteArray());
-    } else {
-      return Pair.request(requestPb.toByteArray());
+    Object cached = memcache.get(memcacheKey);
+    if (cached instanceof byte[]) {
+      try {
+        return Pair.response(QueryResult.parseFrom((byte[]) cached).toByteArray());
+      } catch (InvalidProtocolBufferException e) {
+        // Treat malformed or obsolete cache entries as misses.
+      }
     }
+    return Pair.request(query.toByteArray());
   }
 
   /**
@@ -81,7 +84,7 @@ public class AggressiveQueryCacheStrategy extends RpcVisitor {
 
     // 最大5分しかキャッシュしないようにする
     Expiration expiration = Expiration.byDeltaSeconds(settings.getExpireSecond());
-    memcache.put(memcacheKey, responsePb, expiration);
+    memcache.put(memcacheKey, responsePb.toByteArray(), expiration);
     return null;
   }
 
@@ -97,13 +100,13 @@ public class AggressiveQueryCacheStrategy extends RpcVisitor {
     final Set<String> memcacheKeys = new HashSet<String>();
 
     final StringBuilder builder = new StringBuilder();
-    for (EntityProto entity : requestPb.entitys()) {
-      final Reference key = entity.getMutableKey();
+    for (EntityProto entity : requestPb.getEntityList()) {
+      final Reference key = entity.getKey();
       final String namespace = key.getNameSpace();
       final Path path = key.getPath();
       // elements が並んでいるのは親Keyなどがある場合
       // 配列の添字の若い方 = より祖先 末尾 = 本体 末尾のKindを見れば無視すべきかわかる
-      List<Element> elements = path.mutableElements();
+      List<Element> elements = path.getElementList();
       Element element = elements.get(elements.size() - 1);
       final String kind = element.getType();
       if (isIgnoreKind(kind)) {

@@ -1,5 +1,8 @@
 package net.vvakame.memvache;
 
+import static org.hamcrest.CoreMatchers.*;
+import static org.junit.Assert.*;
+
 import com.google.appengine.api.NamespaceManager;
 import com.google.appengine.api.datastore.DatastoreServiceFactory;
 import com.google.appengine.api.datastore.Entity;
@@ -15,6 +18,7 @@ import com.google.appengine.api.search.IndexSpec;
 import com.google.appengine.api.search.Results;
 import com.google.appengine.api.search.ScoredDocument;
 import com.google.appengine.api.search.SearchServiceFactory;
+import com.google.appengine.repackaged.com.google.protobuf.InvalidProtocolBufferException;
 import net.vvakame.memvache.test.TestKind;
 import net.vvakame.memvache.test.TestKindMeta;
 import org.junit.Ignore;
@@ -30,6 +34,16 @@ import org.slim3.tester.ControllerTestCase;
 public class RpcVisitorTest extends ControllerTestCase {
 
   DebugDelegate debugDelegate;
+
+  @Test
+  public void datastoreInvalidProtocolBufferPreservesCause() {
+    try {
+      debugDelegate.preProcess("datastore_v3", "Get", new byte[] {(byte) 0x80});
+      fail("Expected invalid protobuf to be rejected");
+    } catch (IllegalStateException e) {
+      assertThat(e.getCause(), instanceOf(InvalidProtocolBufferException.class));
+    }
+  }
 
   /**
    * テストケース。

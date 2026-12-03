@@ -7,6 +7,10 @@ Travis-CI (develop) [![Build Status](https://secure.travis-ci.org/vvakame/memvac
 
 Memvache is a reduce pricing library for GAE/J. licensed under Apache License 2.0.
 
+## Compatibility
+
+This release targets the App Engine Java SDK 5 API (`appengine-api-1.0-sdk` 5.2.1) and is not compatible with SDK 3.x. Cached datastore entities use a versioned byte format; values written by older Memvache releases are treated as cache misses and refreshed without requiring a cache flush.
+
 ---
 
 ## How to use ##

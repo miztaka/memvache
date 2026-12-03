@@ -2,8 +2,8 @@ package net.vvakame.memvache;
 
 import com.google.appengine.api.datastore.Key;
 import com.google.appengine.api.memcache.MemcacheService;
-import com.google.apphosting.api.DatastorePb.GetResponse.Entity;
-import com.google.apphosting.api.DatastorePb.Query;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse.Entity;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Logger;
@@ -51,21 +51,22 @@ class MemcacheKeyUtil {
       logger.severe("cached entity map is null.");
       return newMap;
     }
-    for (Key key : map.keySet()) {
-      Entity e = (Entity) map.get(key);
-      boolean valid = true;
-      if (e == null) {
-        logger.severe("cached entity is null. " + key);
-        valid = false;
-      } else if (e.getMutableEntity() == null) {
-        logger.severe("cached entity#getMutableEntity() is null. " + key);
-        valid = false;
-      }
-      if (valid) {
-        newMap.put(key, e);
+    for (Map.Entry<Key, Object> entry : map.entrySet()) {
+      Entity entity = CachedEntity.decode(entry.getValue());
+      if (entity == null || !entity.hasEntity()) {
+        logger.fine("Ignoring incompatible cached entity. " + entry.getKey());
+      } else {
+        newMap.put(entry.getKey(), entity);
       }
     }
-
     return newMap;
+  }
+
+  public static Map<Key, byte[]> encode(Map<Key, Entity> map) {
+    Map<Key, byte[]> encoded = new HashMap<Key, byte[]>(map.size());
+    for (Map.Entry<Key, Entity> entry : map.entrySet()) {
+      encoded.put(entry.getKey(), CachedEntity.encode(entry.getValue()));
+    }
+    return encoded;
   }
 }

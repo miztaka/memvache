@@ -15,20 +15,23 @@
  */
 package jp.honestyworks.pbcache;
 
+import com.google.appengine.repackaged.com.google.protobuf.InvalidProtocolBufferException;
+import com.google.appengine.repackaged.com.google.protobuf.MessageLite;
+import com.google.appengine.repackaged.com.google.protobuf.Parser;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Path;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Path.Element;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Reference;
 import com.google.apphosting.api.ApiProxy.ApiConfig;
 import com.google.apphosting.api.ApiProxy.ApiProxyException;
 import com.google.apphosting.api.ApiProxy.Delegate;
 import com.google.apphosting.api.ApiProxy.Environment;
 import com.google.apphosting.api.ApiProxy.LogRecord;
-import com.google.apphosting.api.DatastorePb.DeleteRequest;
-import com.google.apphosting.api.DatastorePb.NextRequest;
-import com.google.apphosting.api.DatastorePb.PutRequest;
-import com.google.apphosting.api.DatastorePb.Query;
-import com.google.apphosting.api.DatastorePb.QueryResult;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
-import com.google.storage.onestore.v3.OnestoreEntity.Path;
-import com.google.storage.onestore.v3.OnestoreEntity.Path.Element;
-import com.google.storage.onestore.v3.OnestoreEntity.Reference;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.DeleteRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.NextRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.PutRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.QueryResult;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -54,6 +57,14 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
   private static final String[] IGNORE_KINDS = {CacheService.RESET_DATE_KIND, "_ah_SESSION"};
 
   private Delegate<E> baseDelegate;
+
+  private static <T extends MessageLite> T parse(Parser<T> parser, byte[] bytes) {
+    try {
+      return parser.parseFrom(bytes);
+    } catch (InvalidProtocolBufferException e) {
+      throw new IllegalStateException("Invalid datastore protocol buffer", e);
+    }
+  }
 
   public DatastoreCacheProxyHook(Delegate<E> base) {
     this.baseDelegate = base;
@@ -81,14 +92,12 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
       return new SyncFuture(response);
     }
     if (methodName.equals("Put")) {
-      PutRequest putrequest = new PutRequest();
-      putrequest.mergeFrom(request);
-      removeCacheByEntity(putrequest.entitys());
+      PutRequest putrequest = parse(PutRequest.parser(), request);
+      removeCacheByEntity(putrequest.getEntityList());
     }
     if (methodName.equals("Delete")) {
-      DeleteRequest pbrequest = new DeleteRequest();
-      pbrequest.mergeFrom(request);
-      removeCache(pbrequest.keys());
+      DeleteRequest pbrequest = parse(DeleteRequest.parser(), request);
+      removeCache(pbrequest.getKeyList());
     }
     return baseDelegate.makeAsyncCall(environment, packageName, methodName, request, apiConfig);
   }
@@ -102,14 +111,12 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
       return delegateRunQuery(environment, packageName, methodName, request);
     }
     if (methodName.equals("Put")) {
-      PutRequest putrequest = new PutRequest();
-      putrequest.mergeFrom(request);
-      removeCacheByEntity(putrequest.entitys());
+      PutRequest putrequest = parse(PutRequest.parser(), request);
+      removeCacheByEntity(putrequest.getEntityList());
     }
     if (methodName.equals("Delete")) {
-      DeleteRequest pbrequest = new DeleteRequest();
-      pbrequest.mergeFrom(request);
-      removeCache(pbrequest.keys());
+      DeleteRequest pbrequest = parse(DeleteRequest.parser(), request);
+      removeCache(pbrequest.getKeyList());
     }
     return baseDelegate.makeSyncCall(environment, packageName, methodName, request);
   }
@@ -180,8 +187,7 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
       E environment, String packageName, String methodName, byte[] request) {
 
     byte[] response = null;
-    Query query = new Query();
-    query.mergeFrom(request);
+    Query query = parse(Query.parser(), request);
     String kind = query.getKind();
     logger.debug("kind: " + kind);
     if (isIgnoredKind(kind)) {
@@ -196,13 +202,12 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
 
     // from datestore
     response = baseDelegate.makeSyncCall(environment, packageName, methodName, request);
-    QueryResult result = new QueryResult();
-    result.mergeFrom(response);
+    QueryResult result = parse(QueryResult.parser(), response);
     logger.debug("QueryResult:hasMoreResults:" + result.hasMoreResults());
-    logger.debug("QueryResult:isMoreResults:" + result.isMoreResults());
+    logger.debug("QueryResult:isMoreResults:" + result.getMoreResults());
 
     // put to cache
-    if (!result.isMoreResults()) {
+    if (!result.getMoreResults()) {
       getQueryCache().putQuery(kind, request, response);
     } else {
       logger.warn("Because RunQuery has more results, it was not cached.");
@@ -225,9 +230,8 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
       E environment, String packageName, String methodName, byte[] request) {
 
     byte[] response = null;
-    NextRequest query = new NextRequest();
-    query.mergeFrom(request);
-    logger.debug("Next: " + query.toFlatString(true));
+    NextRequest query = parse(NextRequest.parser(), request);
+    logger.debug("Next: " + query.toString());
 
     // キャッシュから取得
     /*
@@ -259,10 +263,9 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
 
     // Datestoreから取得
     response = baseDelegate.makeSyncCall(environment, packageName, methodName, request);
-    QueryResult result = new QueryResult();
-    result.mergeFrom(response);
+    QueryResult result = parse(QueryResult.parser(), response);
     logger.debug("QueryResult:hasMoreResults:" + result.hasMoreResults());
-    logger.debug("QueryResult:isMoreResults:" + result.isMoreResults());
+    logger.debug("QueryResult:isMoreResults:" + result.getMoreResults());
     // logger.debug(result.toString());
     EntityProto proto = result.getResult(0);
     if (proto != null) {
@@ -271,7 +274,7 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
     }
 
     // キャッシュに登録 (Nextがあるときは登録しない)
-    // if (! result.isMoreResults()) {
+    // if (! result.getMoreResults()) {
     // getQueryCache().putQuery(kind, request, response);
     // } else {
     // logger.warn("Because RunQuery has more results, don't cache it.");
@@ -287,7 +290,7 @@ public class DatastoreCacheProxyHook<E extends Environment> implements Delegate<
   private String getKindFromKey(Reference key) {
     Path p = key.getPath();
     logger.debug("key: " + p);
-    int size = p.elementSize();
+    int size = p.getElementCount();
     Element target = p.getElement(size - 1);
     String kind = target.getType();
     logger.debug("kind: " + target.getType());

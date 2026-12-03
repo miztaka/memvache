@@ -6,8 +6,8 @@ import static org.junit.Assert.*;
 import com.google.appengine.api.datastore.Entity;
 import com.google.appengine.api.datastore.EntityTranslatorPublic;
 import com.google.appengine.api.memcache.MemcacheService;
-import com.google.apphosting.api.DatastorePb;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb;
 import java.util.List;
 import java.util.Map;
 import net.vvakame.memvache.test.TestKind;
@@ -71,10 +71,12 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
       Datastore.put(entity);
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       EntityProto entityProto = EntityTranslatorPublic.convertToPb(entity);
-      DatastorePb.GetResponse.Entity en = new DatastorePb.GetResponse.Entity();
-      en.setEntity(entityProto);
-      en.setKey(entityProto.getKey());
-      memcache.put(entity.getKey(), en);
+      DatastoreV3Pb.GetResponse.Entity en =
+          DatastoreV3Pb.GetResponse.Entity.newBuilder()
+              .setEntity(entityProto)
+              .setKey(entityProto.getKey())
+              .build();
+      memcache.put(entity.getKey(), CachedEntity.encode(en));
     }
     {
       Entity entity = new Entity("hoge", 2);
@@ -82,10 +84,12 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
       Datastore.put(entity);
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       EntityProto entityProto = EntityTranslatorPublic.convertToPb(entity);
-      DatastorePb.GetResponse.Entity en = new DatastorePb.GetResponse.Entity();
-      en.setEntity(entityProto);
-      en.setKey(entityProto.getKey());
-      memcache.put(entity.getKey(), en);
+      DatastoreV3Pb.GetResponse.Entity en =
+          DatastoreV3Pb.GetResponse.Entity.newBuilder()
+              .setEntity(entityProto)
+              .setKey(entityProto.getKey())
+              .build();
+      memcache.put(entity.getKey(), CachedEntity.encode(en));
     }
 
     Map<String, Integer> countMap = countDelegate.countMap;
@@ -120,10 +124,12 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
       Datastore.put(entity);
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       EntityProto entityProto = EntityTranslatorPublic.convertToPb(entity);
-      DatastorePb.GetResponse.Entity en = new DatastorePb.GetResponse.Entity();
-      en.setEntity(entityProto);
-      en.setKey(entityProto.getKey());
-      memcache.put(entity.getKey(), en);
+      DatastoreV3Pb.GetResponse.Entity en =
+          DatastoreV3Pb.GetResponse.Entity.newBuilder()
+              .setEntity(entityProto)
+              .setKey(entityProto.getKey())
+              .build();
+      memcache.put(entity.getKey(), CachedEntity.encode(en));
     }
 
     MemvacheDelegate.getMemcache().delete(Datastore.createKey("hoge", 1));

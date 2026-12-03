@@ -5,13 +5,13 @@ import com.google.appengine.api.datastore.DatastoreServiceFactory;
 import com.google.appengine.api.datastore.Entity;
 import com.google.appengine.api.datastore.EntityTranslatorPublic;
 import com.google.appengine.api.datastore.Key;
-import com.google.apphosting.api.DatastorePb;
-import com.google.apphosting.api.DatastorePb.Cursor;
-import com.google.apphosting.api.DatastorePb.NextRequest;
-import com.google.apphosting.api.DatastorePb.Query;
-import com.google.apphosting.api.DatastorePb.QueryResult;
-import com.google.storage.onestore.v3.OnestoreEntity.EntityProto;
-import com.google.storage.onestore.v3.OnestoreEntity.Reference;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.EntityProto;
+import com.google.appengine.repackaged.com.google.storage.onestore.v3_bytes.proto2api.OnestoreEntity.Reference;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Cursor;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.NextRequest;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
+import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.QueryResult;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +44,7 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
     logger.fine("pre_datastore_v3_RunQuery start: " + Thread.currentThread().getId() + " " + this);
     logger.fine("kind: " + requestPb.getKind());
 
-    if (requestPb.isKeysOnly()) {
+    if (requestPb.getKeysOnly()) {
       logger.fine("this query is originally KeysOnly. nothing to do.");
       return null;
     }
@@ -52,11 +52,11 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
       return null;
     }
 
-    requestPb.setKeysOnly(true);
-    rewritedQuery.add(requestPb);
+    Query rewritten = requestPb.toBuilder().setKeysOnly(true).build();
+    rewritedQuery.add(rewritten);
 
     logger.fine("rerwite query to keys only: " + requestPb.getKind());
-    return Pair.request(requestPb.toByteArray());
+    return Pair.request(rewritten.toByteArray());
   }
 
   /**
@@ -75,19 +75,19 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
     }
 
     // Nextのためにカーソルを覚えておく
-    if (responsePb.isMoreResults()) {
+    if (responsePb.getMoreResults()) {
       rewritedCursor.add(responsePb.getCursor());
       logger.fine("list up cursor: " + responsePb.getCursor());
     }
 
-    reconstructQueryResult(responsePb);
+    QueryResult reconstructed = reconstructQueryResult(responsePb);
     logger.fine("Query Result reconstructed using cache.");
 
     // TODO compiledQuery, compiledCursor, cursor, index, indexOnly
     // …etcについてKeysOnlyにしたことで挙動が変わるかを調査しないとアカン。
     // TODO RunCompiledQuery, Next のmethodについても調査が必要かなぁ…
 
-    return responsePb.toByteArray();
+    return reconstructed.toByteArray();
   }
 
   /**
@@ -110,9 +110,9 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
     }
     logger.fine("Next: rewrited cursor.");
 
-    reconstructQueryResult(responsePb);
+    QueryResult reconstructed = reconstructQueryResult(responsePb);
 
-    return responsePb.toByteArray();
+    return reconstructed.toByteArray();
   }
 
   /**
@@ -121,12 +121,12 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
    *
    * @param responsePb
    */
-  void reconstructQueryResult(QueryResult responsePb) {
+  QueryResult reconstructQueryResult(QueryResult responsePb) {
 
     // 検索結果(KeysOnly)
     List<Key> keys;
     {
-      List<EntityProto> protos = responsePb.results();
+      List<EntityProto> protos = responsePb.getResultList();
       List<Reference> requestedKeys = new ArrayList<Reference>();
       for (EntityProto proto : protos) {
         requestedKeys.add(proto.getKey());
@@ -156,7 +156,7 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
     */
 
     // MemcacheからEntity部分を取得
-    Map<Key, DatastorePb.GetResponse.Entity> cached;
+    Map<Key, DatastoreV3Pb.GetResponse.Entity> cached;
     {
       Map<Key, Object> all = MemvacheDelegate.getMemcache().getAll(keys);
       if (all == null) {
@@ -183,22 +183,22 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
     }
 
     // 1つの検索結果であるかのように組み立てる
-    responsePb.setKeysOnly(false);
-    responsePb.clearResult();
+    QueryResult.Builder responseBuilder = responsePb.toBuilder().setKeysOnly(false).clearResult();
 
     for (Key key : keys) {
       Entity entityByGet = (batchGet == null) ? null : batchGet.get(key);
       if (entityByGet != null) {
         EntityProto proto = EntityTranslatorPublic.convertToPb(entityByGet);
-        responsePb.addResult(proto);
+        responseBuilder.addResult(proto);
       } else {
-        DatastorePb.GetResponse.Entity entity = cached.get(key);
+        DatastoreV3Pb.GetResponse.Entity entity = cached.get(key);
         if (entity != null) {
-          responsePb.addResult(entity.getEntity());
+          responseBuilder.addResult(entity.getEntity());
         } else {
           logger.severe("Missing entity: " + key);
         }
       }
     }
+    return responseBuilder.build();
   }
 }
