@@ -65,15 +65,18 @@ public class MemcacheKeyUtil {
       logger.severe("cached entity map is null.");
       return entities;
     }
-    for (Map.Entry<String, Object> entry : cached.entrySet()) {
-      Key key = cacheKeys.get(entry.getKey());
-      Entity entity = CachedEntity.decode(entry.getValue());
-      if (key == null || entity == null || !entity.hasEntity()) {
-        logger.warning("Ignoring incompatible cached entity. " + entry.getKey());
-      } else {
-        entities.put(key, entity);
-      }
-    }
+    cached.forEach(
+        (cacheKey, cacheValue) -> {
+          Key key = cacheKeys.get(cacheKey);
+          Entity entity = CachedEntity.decode(cacheValue);
+          if (key == null || entity == null || !entity.hasEntity()) {
+            logger.warning(
+                "Ignoring incompatible cached entity. " + cacheKey + " cachedValue:" + cacheValue);
+            memcache.delete(cacheKeys);
+          } else {
+            entities.put(key, entity);
+          }
+        });
     return entities;
   }
 
