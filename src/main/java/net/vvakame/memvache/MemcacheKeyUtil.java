@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Logger;
 
-class MemcacheKeyUtil {
+public class MemcacheKeyUtil {
 
   static final Logger logger = Logger.getLogger(MemcacheKeyUtil.class.getName());
   static final String ENTITY_KEY_PREFIX = "memvache:entity:v2:";
