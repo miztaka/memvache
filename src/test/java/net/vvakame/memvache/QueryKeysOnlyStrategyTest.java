@@ -45,8 +45,10 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
     }
 
     MemvacheDelegate.getMemcache().clearAll();
-    MemvacheDelegate.getMemcache().delete(Datastore.createKey("hoge", 1));
-    MemvacheDelegate.getMemcache().delete(Datastore.createKey("hoge", 2));
+    MemvacheDelegate.getMemcache()
+        .delete(MemcacheKeyUtil.createEntityKey(Datastore.createKey("hoge", 1)));
+    MemvacheDelegate.getMemcache()
+        .delete(MemcacheKeyUtil.createEntityKey(Datastore.createKey("hoge", 2)));
 
     List<Entity> entities = Datastore.query("hoge").asEntityList();
     assertThat(entities.size(), is(2));
@@ -76,7 +78,7 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
               .setEntity(entityProto)
               .setKey(entityProto.getKey())
               .build();
-      memcache.put(entity.getKey(), CachedEntity.encode(en));
+      memcache.put(MemcacheKeyUtil.createEntityKey(entity.getKey()), CachedEntity.encode(en));
     }
     {
       Entity entity = new Entity("hoge", 2);
@@ -89,7 +91,7 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
               .setEntity(entityProto)
               .setKey(entityProto.getKey())
               .build();
-      memcache.put(entity.getKey(), CachedEntity.encode(en));
+      memcache.put(MemcacheKeyUtil.createEntityKey(entity.getKey()), CachedEntity.encode(en));
     }
 
     Map<String, Integer> countMap = countDelegate.countMap;
@@ -129,10 +131,11 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
               .setEntity(entityProto)
               .setKey(entityProto.getKey())
               .build();
-      memcache.put(entity.getKey(), CachedEntity.encode(en));
+      memcache.put(MemcacheKeyUtil.createEntityKey(entity.getKey()), CachedEntity.encode(en));
     }
 
-    MemvacheDelegate.getMemcache().delete(Datastore.createKey("hoge", 1));
+    MemvacheDelegate.getMemcache()
+        .delete(MemcacheKeyUtil.createEntityKey(Datastore.createKey("hoge", 1)));
 
     Map<String, Integer> countMap = countDelegate.countMap;
     countMap.clear();
@@ -172,8 +175,14 @@ public class QueryKeysOnlyStrategyTest extends ControllerTestCase {
     List<Entity> entities = Datastore.query("hoge").asEntityList();
     assertThat(entities.size(), is(2));
     assertThat("初回はDatastoreから補填", countMap.get("datastore_v3@Get"), is(1));
-    assertThat(MemvacheDelegate.getMemcache().get(Datastore.createKey("hoge", 1)), notNullValue());
-    assertThat(MemvacheDelegate.getMemcache().get(Datastore.createKey("hoge", 2)), notNullValue());
+    assertThat(
+        MemvacheDelegate.getMemcache()
+            .get(MemcacheKeyUtil.createEntityKey(Datastore.createKey("hoge", 1))),
+        notNullValue());
+    assertThat(
+        MemvacheDelegate.getMemcache()
+            .get(MemcacheKeyUtil.createEntityKey(Datastore.createKey("hoge", 2))),
+        notNullValue());
 
     countMap.clear();
 

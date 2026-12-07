@@ -77,7 +77,7 @@ public class PutCacheStrategy extends RpcVisitor {
       }
     }
     MemcacheService memcache = MemvacheDelegate.getMemcache();
-    memcache.putAll(MemcacheKeyUtil.encode(newMap));
+    MemcacheKeyUtil.putEntities(memcache, newMap);
     logger.fine("get from datastore size: " + newMap.size());
 
     return null;
@@ -102,7 +102,7 @@ public class PutCacheStrategy extends RpcVisitor {
     } else {
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       Map<Key, Entity> newMap = extractCache(requestPb, responsePb);
-      memcache.putAll(MemcacheKeyUtil.encode(newMap));
+      MemcacheKeyUtil.putEntities(memcache, newMap);
       logger.fine("put entity to memcache: size=" + newMap.size());
     }
     return null;
@@ -130,7 +130,7 @@ public class PutCacheStrategy extends RpcVisitor {
   public Pair<byte[], byte[]> pre_datastore_v3_Delete(DeleteRequest requestPb) {
     List<Key> keys = PbKeyUtil.toKeys(requestPb.getKeyList());
     MemcacheService memcache = MemvacheDelegate.getMemcache();
-    memcache.deleteAll(keys);
+    MemcacheKeyUtil.deleteEntities(memcache, keys);
 
     return null;
   }
@@ -143,7 +143,7 @@ public class PutCacheStrategy extends RpcVisitor {
     final long handle = requestPb.getHandle();
     if (putUnderTx.containsKey(handle)) {
       Map<Key, Entity> map = putUnderTx.remove(handle);
-      MemvacheDelegate.getMemcache().putAll(MemcacheKeyUtil.encode(map));
+      MemcacheKeyUtil.putEntities(MemvacheDelegate.getMemcache(), map);
       return null;
     } else {
       return null;

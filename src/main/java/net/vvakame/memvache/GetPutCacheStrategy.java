@@ -69,12 +69,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
     // Memcacheにあるものはキャッシュで済ませる
     {
       final MemcacheService memcache = MemvacheDelegate.getMemcache();
-      Map<Key, Object> all = memcache.getAll(requestKeys); // 存在しなかった場合Keyごと無い
-      if (all == null) {
-        logger.severe("memcache#getAll returns null. continue.");
-        all = new HashMap<Key, Object>();
-      }
-      data.putAll(MemcacheKeyUtil.conv(all));
+      data.putAll(MemcacheKeyUtil.getEntities(memcache, requestKeys));
     }
 
     // もし全部取れた場合は Get動作を行わず結果を構成して返す。
@@ -167,7 +162,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
       }
     }
     MemcacheService memcache = MemvacheDelegate.getMemcache();
-    memcache.putAll(MemcacheKeyUtil.encode(newMap));
+    MemcacheKeyUtil.putEntities(memcache, newMap);
     logger.fine("get from datastore size: " + newMap.size());
 
     // ここで取れてきているのはキャッシュにないヤツだけなので再構成して返す必要がある
@@ -222,7 +217,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
     } else {
       MemcacheService memcache = MemvacheDelegate.getMemcache();
       Map<Key, Entity> newMap = extractCache(requestPb, responsePb);
-      memcache.putAll(MemcacheKeyUtil.encode(newMap));
+      MemcacheKeyUtil.putEntities(memcache, newMap);
     }
     return null;
   }
@@ -249,7 +244,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
   public Pair<byte[], byte[]> pre_datastore_v3_Delete(DeleteRequest requestPb) {
     List<Key> keys = PbKeyUtil.toKeys(requestPb.getKeyList());
     MemcacheService memcache = MemvacheDelegate.getMemcache();
-    memcache.deleteAll(keys);
+    MemcacheKeyUtil.deleteEntities(memcache, keys);
 
     return null;
   }
@@ -262,7 +257,7 @@ public class GetPutCacheStrategy extends RpcVisitor {
     final long handle = requestPb.getHandle();
     if (putUnderTx.containsKey(handle)) {
       Map<Key, Entity> map = putUnderTx.remove(handle);
-      MemvacheDelegate.getMemcache().putAll(MemcacheKeyUtil.encode(map));
+      MemcacheKeyUtil.putEntities(MemvacheDelegate.getMemcache(), map);
       return null;
     } else {
       return null;

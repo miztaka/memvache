@@ -13,7 +13,6 @@ import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.NextRequest
 import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
 import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.QueryResult;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -158,12 +157,7 @@ public class QueryKeysOnlyStrategy extends RpcVisitor {
     // MemcacheからEntity部分を取得
     Map<Key, DatastoreV3Pb.GetResponse.Entity> cached;
     {
-      Map<Key, Object> all = MemvacheDelegate.getMemcache().getAll(keys);
-      if (all == null) {
-        logger.warning("memcache#getAll returns null. Possibly timeout. continue.");
-        all = new LinkedHashMap<Key, Object>();
-      }
-      cached = MemcacheKeyUtil.conv(all);
+      cached = MemcacheKeyUtil.getEntities(MemvacheDelegate.getMemcache(), keys);
       logger.info("STAT:BatchGetKeysOnly,hit," + cached.size());
     }
 

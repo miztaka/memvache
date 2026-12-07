@@ -34,7 +34,7 @@ public class PutCacheStrategyTest extends ControllerTestCase {
     entity.setProperty("v1", 1);
     Key key = Datastore.put(entity);
 
-    Object cached = MemvacheDelegate.getMemcache().get(key);
+    Object cached = MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key));
     assertThat(cached, instanceOf(byte[].class));
 
     DatastoreV3Pb.GetResponse.Entity cachedEntity = CachedEntity.decode(cached);
@@ -53,12 +53,13 @@ public class PutCacheStrategyTest extends ControllerTestCase {
     entity.setProperty("v1", 1);
     Key key = Datastore.put(entity);
 
-    MemvacheDelegate.getMemcache().delete(key);
-    assertThat(MemvacheDelegate.getMemcache().get(key), nullValue());
+    MemvacheDelegate.getMemcache().delete(MemcacheKeyUtil.createEntityKey(key));
+    assertThat(
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key)), nullValue());
 
     datastore.get(key);
 
-    Object cached = MemvacheDelegate.getMemcache().get(key);
+    Object cached = MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key));
     assertThat(cached, instanceOf(byte[].class));
     DatastoreV3Pb.GetResponse.Entity cachedEntity = CachedEntity.decode(cached);
     assertThat(cachedEntity, notNullValue());
@@ -76,11 +77,17 @@ public class PutCacheStrategyTest extends ControllerTestCase {
     Entity entity = new Entity("hoge", 1);
     Key key = datastore.put(tx, entity);
 
-    assertThat("Tx下なので未反映", MemvacheDelegate.getMemcache().get(key), nullValue());
+    assertThat(
+        "Tx下なので未反映",
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key)),
+        nullValue());
 
     tx.rollback();
 
-    assertThat("rollback後も未反映", MemvacheDelegate.getMemcache().get(key), nullValue());
+    assertThat(
+        "rollback後も未反映",
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key)),
+        nullValue());
   }
 
   /**
@@ -92,13 +99,15 @@ public class PutCacheStrategyTest extends ControllerTestCase {
     DatastoreService datastore = DatastoreServiceFactory.getDatastoreService();
     Entity entity = new Entity("hoge", 1);
     Key key = Datastore.put(entity);
-    MemvacheDelegate.getMemcache().put(key, "cached");
+    MemvacheDelegate.getMemcache().put(MemcacheKeyUtil.createEntityKey(key), "cached");
 
-    assertThat(MemvacheDelegate.getMemcache().get(key), notNullValue());
+    assertThat(
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key)), notNullValue());
 
     datastore.delete(key);
 
-    assertThat(MemvacheDelegate.getMemcache().get(key), nullValue());
+    assertThat(
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key)), nullValue());
   }
 
   @Override

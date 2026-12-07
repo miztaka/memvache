@@ -40,7 +40,7 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
     Entity entity = new Entity("hoge");
     Key key = datastore.put(entity);
 
-    Object cached = MemvacheDelegate.getMemcache().get(key);
+    Object cached = MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key));
     assertThat(cached, instanceOf(byte[].class));
     assertThat(PbKeyUtil.toKey(CachedEntity.decode((byte[]) cached).getEntity().getKey()), is(key));
     datastore.get(key);
@@ -60,7 +60,7 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
 
     tx.commit();
 
-    Object cached = MemvacheDelegate.getMemcache().get(key);
+    Object cached = MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key));
     assertThat("1つput", cached, instanceOf(byte[].class));
     assertThat(PbKeyUtil.toKey(CachedEntity.decode((byte[]) cached).getEntity().getKey()), is(key));
   }
@@ -77,14 +77,20 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
 
     assertThat("Tx下なので0", Memcache.statistics().getItemCount(), is(0L));
     tx1.commit();
-    assertThat("1つ目put", MemvacheDelegate.getMemcache().get(key1), notNullValue());
+    assertThat(
+        "1つ目put",
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key1)),
+        notNullValue());
 
     Key key2 = Datastore.createKey("hoge", 2);
     Transaction tx2 = Datastore.beginTransaction();
     Datastore.put(new Entity(key2));
 
     tx2.commit();
-    assertThat("2つ目put", MemvacheDelegate.getMemcache().get(key2), notNullValue());
+    assertThat(
+        "2つ目put",
+        MemvacheDelegate.getMemcache().get(MemcacheKeyUtil.createEntityKey(key2)),
+        notNullValue());
   }
 
   /**
@@ -121,7 +127,7 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
               .setEntity(proto)
               .setKey(proto.getKey())
               .build();
-      memcache.put(key, CachedEntity.encode(en));
+      memcache.put(MemcacheKeyUtil.createEntityKey(key), CachedEntity.encode(en));
     }
 
     Map<String, Integer> countMap = countDelegate.countMap;
@@ -149,7 +155,7 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
       EntityProto entityProto = EntityTranslatorPublic.convertToPb(entity);
       com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse.Entity en =
           DatastoreV3Pb.GetResponse.Entity.newBuilder().setEntity(entityProto).build();
-      memcache.put(key1, CachedEntity.encode(en));
+      memcache.put(MemcacheKeyUtil.createEntityKey(key1), CachedEntity.encode(en));
     }
 
     Key key2;
@@ -158,7 +164,7 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
       entity.setProperty("v1", 1);
       key2 = entity.getKey();
       Datastore.put(entity);
-      MemvacheDelegate.getMemcache().delete(key2);
+      MemvacheDelegate.getMemcache().delete(MemcacheKeyUtil.createEntityKey(key2));
     }
 
     Map<String, Integer> countMap = countDelegate.countMap;
@@ -179,7 +185,7 @@ public class GetPutCacheStrategyTest extends ControllerTestCase {
   public void delete() {
     Entity entity = new Entity("hoge", 1);
     Key key = Datastore.put(entity);
-    MemvacheDelegate.getMemcache().put(key, entity);
+    MemvacheDelegate.getMemcache().put(MemcacheKeyUtil.createEntityKey(key), entity);
 
     assertThat(Memcache.statistics().getItemCount(), is(1L));
 

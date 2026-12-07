@@ -1,16 +1,20 @@
 package net.vvakame.memvache;
 
 import com.google.appengine.api.datastore.Key;
+import com.google.appengine.api.datastore.KeyFactory;
 import com.google.appengine.api.memcache.MemcacheService;
 import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.GetResponse.Entity;
 import com.google.apphosting.datastore_bytes.proto2api.DatastoreV3Pb.Query;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Logger;
 
 class MemcacheKeyUtil {
 
   static final Logger logger = Logger.getLogger(MemcacheKeyUtil.class.getName());
+  static final String ENTITY_KEY_PREFIX = "memvache:entity:v2:";
 
   public static String createKindKey(StringBuilder builder, String namespace, String kind) {
     builder.append(namespace).append("@");
@@ -45,28 +49,43 @@ class MemcacheKeyUtil {
     return builder.toString();
   }
 
-  public static Map<Key, Entity> conv(Map<Key, Object> map) {
-    Map<Key, Entity> newMap = new HashMap<Key, Entity>();
-    if (map == null) {
-      logger.severe("cached entity map is null.");
-      return newMap;
-    }
-    for (Map.Entry<Key, Object> entry : map.entrySet()) {
-      Entity entity = CachedEntity.decode(entry.getValue());
-      if (entity == null || !entity.hasEntity()) {
-        logger.fine("Ignoring incompatible cached entity. " + entry.getKey());
-      } else {
-        newMap.put(entry.getKey(), entity);
-      }
-    }
-    return newMap;
+  public static String createEntityKey(Key key) {
+    return ENTITY_KEY_PREFIX + KeyFactory.keyToString(key);
   }
 
-  public static Map<Key, byte[]> encode(Map<Key, Entity> map) {
-    Map<Key, byte[]> encoded = new HashMap<Key, byte[]>(map.size());
-    for (Map.Entry<Key, Entity> entry : map.entrySet()) {
-      encoded.put(entry.getKey(), CachedEntity.encode(entry.getValue()));
+  public static Map<Key, Entity> getEntities(MemcacheService memcache, Collection<Key> keys) {
+    Map<String, Key> cacheKeys = new LinkedHashMap<String, Key>(keys.size());
+    for (Key key : keys) {
+      cacheKeys.put(createEntityKey(key), key);
     }
-    return encoded;
+
+    Map<String, Object> cached = memcache.getAll(cacheKeys.keySet());
+    Map<Key, Entity> entities = new HashMap<Key, Entity>();
+    if (cached == null) {
+      logger.severe("cached entity map is null.");
+      return entities;
+    }
+    for (Map.Entry<String, Object> entry : cached.entrySet()) {
+      Key key = cacheKeys.get(entry.getKey());
+      Entity entity = CachedEntity.decode(entry.getValue());
+      if (key == null || entity == null || !entity.hasEntity()) {
+        logger.warning("Ignoring incompatible cached entity. " + entry.getKey());
+      } else {
+        entities.put(key, entity);
+      }
+    }
+    return entities;
+  }
+
+  public static void putEntities(MemcacheService memcache, Map<Key, Entity> entities) {
+    Map<String, byte[]> encoded = new HashMap<String, byte[]>(entities.size());
+    for (Map.Entry<Key, Entity> entry : entities.entrySet()) {
+      encoded.put(createEntityKey(entry.getKey()), CachedEntity.encode(entry.getValue()));
+    }
+    memcache.putAll(encoded);
+  }
+
+  public static void deleteEntities(MemcacheService memcache, Collection<Key> keys) {
+    memcache.deleteAll(keys.stream().map(k -> createEntityKey(k)).toList());
   }
 }
