@@ -40,8 +40,25 @@ public class MemcacheKeyUtilTest extends AppEngineTestCase {
     Object cached = memcache.get(MemcacheKeyUtil.createEntityKey(key));
     assertThat(cached, instanceOf(byte[].class));
     assertThat((byte[]) cached, is(entity.toByteArray()));
-    assertThat(MemcacheKeyUtil.getEntities(memcache, Arrays.asList(key)).get(key), is(entity));
+    GetResponse.Entity decoded = MemcacheKeyUtil.getEntities(memcache, Arrays.asList(key)).get(key);
+    assertThat(decoded, is(entity));
+    assertThat(decoded.hasEntity(), is(true));
+    assertThat(decoded.getEntity().getKey(), is(entity.getEntity().getKey()));
     assertThat(memcache.get(key), nullValue());
+  }
+
+  @Test
+  public void putEntities_doesNotCacheKeyOnlyEntries() {
+    Key key = Datastore.createKey("hoge", 1);
+    GetResponse.Entity keyOnly =
+        GetResponse.Entity.newBuilder().setKey(createEntity(key).getEntity().getKey()).build();
+    Map<Key, GetResponse.Entity> entities = new HashMap<Key, GetResponse.Entity>();
+    entities.put(key, keyOnly);
+    MemcacheService memcache = MemcacheServiceFactory.getMemcacheService();
+
+    MemcacheKeyUtil.putEntities(memcache, entities);
+
+    assertThat(memcache.get(MemcacheKeyUtil.createEntityKey(key)), nullValue());
   }
 
   @Test
@@ -56,6 +73,8 @@ public class MemcacheKeyUtilTest extends AppEngineTestCase {
         MemcacheKeyUtil.getEntities(memcache, Arrays.asList(legacyKey, malformedKey));
 
     assertThat(cached.isEmpty(), is(true));
+    assertThat(memcache.get(legacyKey), instanceOf(GetResponse.Entity.class));
+    assertThat(memcache.get(MemcacheKeyUtil.createEntityKey(malformedKey)), nullValue());
   }
 
   @Test

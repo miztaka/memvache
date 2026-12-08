@@ -72,7 +72,7 @@ public class MemcacheKeyUtil {
           if (key == null || entity == null || !entity.hasEntity()) {
             logger.warning(
                 "Ignoring incompatible cached entity. " + cacheKey + " cachedValue:" + cacheValue);
-            memcache.delete(cacheKeys);
+            memcache.delete(cacheKey);
           } else {
             entities.put(key, entity);
           }
@@ -83,9 +83,15 @@ public class MemcacheKeyUtil {
   public static void putEntities(MemcacheService memcache, Map<Key, Entity> entities) {
     Map<String, byte[]> encoded = new HashMap<String, byte[]>(entities.size());
     for (Map.Entry<Key, Entity> entry : entities.entrySet()) {
-      encoded.put(createEntityKey(entry.getKey()), CachedEntity.encode(entry.getValue()));
+      Entity entity = entry.getValue();
+      if (entity == null || !entity.hasEntity()) {
+        continue;
+      }
+      encoded.put(createEntityKey(entry.getKey()), CachedEntity.encode(entity));
     }
-    memcache.putAll(encoded);
+    if (!encoded.isEmpty()) {
+      memcache.putAll(encoded);
+    }
   }
 
   public static void deleteEntities(MemcacheService memcache, Collection<Key> keys) {
